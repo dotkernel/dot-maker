@@ -13,7 +13,7 @@
         
             
         
-        <meta name="docsearch:version" content="2.0.0,latest">
+        <meta name="docsearch:version" content="3.0.0,latest">
         <meta name="docsearch:language" content="en">
         <meta name="docsearch:component" content="dot-maker">
 
@@ -158,17 +158,25 @@
     
     <div class="version-selector">
         <div class="btn-group">
-            <button type="button" class="btn dropdown-toggle bg-light" data-toggle="dropdown" data-display="static" aria-haspopup="true" aria-expanded="false" id="version-selector-dropdown">
+            <button type="button" class="btn dropdown-toggle bg-light" data-bs-toggle="dropdown" data-bs-display="static" aria-haspopup="true" aria-expanded="false" id="version-selector-dropdown">
                 
                     v2
                 
             </button>
-            <div class="dropdown-menu dropdown-menu-right dropdown-menu-lg-left" aria-labelledby="version-selector-dropdown">
+            <div class="dropdown-menu dropdown-menu-end" aria-labelledby="version-selector-dropdown">
+                
+                
+                <a href="../../../v3/overview/" class="dropdown-item">
+                    
+                        v3 (latest)
+                    
+                </a>
+                
                 
                 
                 <a href="../../overview/" class="dropdown-item active">
                     
-                        v2 (latest)
+                        v2
                     
                 </a>
                 
@@ -206,6 +214,14 @@
         <h5 class="subnavigation__title">Table of Contents</h5>
 
         <ul class="subnavigation__list">
+            
+
+                
+                
+
+                    
+                    
+                
             
 
                 
@@ -258,10 +274,10 @@
 
 
 <li class="subnavigation__list-item">
-    <a data-bs-toggle="collapse" href="#component" role="button" aria-expanded="false" aria-controls="component">
+    <a data-bs-toggle="collapse" href="#component" role="button" class="" aria-expanded="true" aria-controls="component">
         <span class="subnavigation__headline">Component</span>
     </a>
-    <ul class="subnavigation__list collapse" id="component">
+    <ul class="subnavigation__list collapse show" id="component">
         
         
 <li class="subnavigation__list-item ">
@@ -348,7 +364,7 @@
 
 
 <li class="subnavigation__list-item">
-    <a data-bs-toggle="collapse" href="#io" role="button" aria-expanded="false" aria-controls="io">
+    <a data-bs-toggle="collapse" href="#io" role="button" class="collapsed" aria-expanded="false" aria-controls="io">
         <span class="subnavigation__headline">IO</span>
     </a>
     <ul class="subnavigation__list collapse" id="io">
@@ -423,6 +439,13 @@
 
                     
                     
+
+    <div class="alert alert-danger alert-caution" role="alert">
+        <p class="mb-0">
+            The documentation you are viewing is for an older version of this component.<br>
+            <a href="../../..">Switch to the latest (v3) version.</a>
+        </p>
+    </div>
 
 
 
@@ -768,8 +791,8 @@ Each iteration creates a new set of Handlers(, Forms), InputFilters and Inputs u
     </div>
 
     <div class="dk-home-footer__bottom">
-        <img src="https://docs.dotkernel.org/img/dk_logo_2024_white.svg" alt="Dotkernel" width="112" height="21" style="opacity:.75" />
-        <div class="dk-home-footer__tagline">Built with Mezzio, Laminas &amp; Doctrine &mdash; for PHP developers, by PHP developers. The Laminas logo is copyright of the Laminas Foundation.</div>
+        <img src="https://docs.dotkernel.org/img/dk_logo_2024_white.svg" alt="Dotkernel Logo" width="112" height="21" style="opacity:.75" />
+        <div class="dk-home-footer__tagline">Built with Mezzio, Laminas &amp; Doctrine - for PHP developers, by PHP developers. The Laminas logo is copyright of the Laminas Foundation.</div>
         <div class="flex-grow-1"></div>
         <div class="dk-home-footer__copyright">&#169; Copyright Dotkernel <span id="current-year"></span>. All rights reserved.</div>
     </div>
@@ -779,14 +802,6 @@ Each iteration creates a new set of Handlers(, Forms), InputFilters and Inputs u
             let base_url = '../../..',
                 project  = "packages",
                 siteName = 'dot-maker';
-
-                document.addEventListener("DOMContentLoaded", function() {
-                    document.querySelectorAll('.subnavigation__link').forEach(function(link) {
-                        if (link.getAttribute('href') === './') {
-                            link.parentNode.parentNode.classList.add('show');
-                        }
-                    });
-                });
         </script>
         
         <div class="modal" id="mkdocs_search_modal" tabindex="-1" role="dialog" aria-labelledby="Search Modal" aria-hidden="true">
