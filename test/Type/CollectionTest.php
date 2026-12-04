@@ -12,7 +12,7 @@ use Dot\Maker\IO\Input;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Type\Collection;
 use Dot\Maker\Type\Module;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
@@ -43,7 +43,7 @@ class CollectionTest extends TestCase
 
     protected function setUp(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -53,8 +53,8 @@ class CollectionTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->import     = new Import($this->context);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
@@ -113,7 +113,7 @@ class CollectionTest extends TestCase
 
     public function testCallToInvokeWillOutputErrorAndWillNotCreateFileWhenProjectTypeIsNotAPI(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -123,7 +123,7 @@ class CollectionTest extends TestCase
             }',
         ]);
 
-        $this->context = new Context($root->url());
+        $this->context = new Context($root);
 
         $file = $this->fileSystem->collection($this->resourceName);
         $this->assertFileDoesNotExist($file->getPath());

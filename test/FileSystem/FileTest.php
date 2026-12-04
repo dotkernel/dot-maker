@@ -7,24 +7,24 @@ namespace DotTest\Maker\FileSystem;
 use Dot\Maker\Component;
 use Dot\Maker\FileSystem\Directory;
 use Dot\Maker\FileSystem\File;
-use org\bovigo\vfs\vfsStream;
-use org\bovigo\vfs\vfsStreamContent;
-use org\bovigo\vfs\vfsStreamDirectory;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
+use function file_put_contents;
+use function restore_error_handler;
+use function set_error_handler;
 use function sprintf;
 
-/**
- * @method vfsStreamContent getChild(string $name)
- */
+use const E_WARNING;
+
 class FileTest extends TestCase
 {
-    private vfsStreamDirectory $root;
+    private string $root;
 
     protected function setUp(): void
     {
-        $this->root = vfsStream::setup('root', 0644, [
+        $this->root = TemporaryDirectory::create([
             'src' => [
                 'App' => [
                     'src' => [
@@ -38,7 +38,7 @@ class FileTest extends TestCase
     public function testWillInstantiate(): void
     {
         $file = new File(
-            new Directory('Test', $this->root->url()),
+            new Directory('Test', $this->root),
             'Test',
             'Test'
         );
@@ -52,7 +52,7 @@ class FileTest extends TestCase
         $file = $this->getMockBuilder(File::class)
             ->onlyMethods(['write'])
             ->setConstructorArgs([
-                new Directory('src', $this->root->getChild('src')->getChild('App')->url()),
+                new Directory('src', $this->root . '/src/App'),
                 'Api\\App',
                 'ConfigProvider',
             ])
@@ -71,7 +71,7 @@ class FileTest extends TestCase
     public function testWillCreate(): void
     {
         $file = new File(
-            new Directory('src', $this->root->getChild('src')->getChild('App')->url()),
+            new Directory('src', $this->root . '/src/App'),
             'Api\\App',
             'ConfigProvider'
         );
@@ -85,8 +85,11 @@ class FileTest extends TestCase
 
     public function testWillThrowAnErrorIfCannotCreateParentDirectory(): void
     {
+        $blocker = $this->root . '/blocker';
+        file_put_contents($blocker, 'not a directory');
+
         $file = new File(
-            new Directory('Nonexistent', $this->root->chmod(0000)->url()),
+            new Directory('Nonexistent', $blocker),
             'Test',
             'Test'
         );
@@ -94,13 +97,20 @@ class FileTest extends TestCase
         $this->expectExceptionMessage(
             sprintf('Could not create parent directory "%s"', $file->getParentDirectory()->getPath())
         );
-        $file->ensureParentDirectoryExists();
+
+        // mkdir() reports the expected failure as a warning. Keep it out of the test output.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $file->ensureParentDirectoryExists();
+        } finally {
+            restore_error_handler();
+        }
     }
 
     public function testWillDetectExistingFile(): void
     {
         $file = new File(
-            new Directory('src', $this->root->getChild('src')->getChild('App')->url()),
+            new Directory('src', $this->root . '/src/App'),
             'Api\\App',
             'Existing'
         );
@@ -110,17 +120,17 @@ class FileTest extends TestCase
     public function testWillGetParentDirectory(): void
     {
         $file = new File(
-            new Directory('src', $this->root->url()),
+            new Directory('src', $this->root),
             'Test',
             'Test'
         );
-        $this->assertSame($this->root->getChild('src')->url(), $file->getParentDirectory()->getPath());
+        $this->assertSame($this->root . '/src', $file->getParentDirectory()->getPath());
     }
 
     public function testWillGetComponent(): void
     {
         $file = new File(
-            new Directory('src', $this->root->url()),
+            new Directory('src', $this->root),
             'Test',
             'Test'
         );
@@ -130,7 +140,7 @@ class FileTest extends TestCase
     public function testWillGetName(): void
     {
         $file = new File(
-            new Directory('src', $this->root->url()),
+            new Directory('src', $this->root),
             'Namespace',
             'Test'
         );
@@ -140,12 +150,12 @@ class FileTest extends TestCase
     public function testWillGetPath(): void
     {
         $file = new File(
-            new Directory('src', $this->root->getChild('src')->getChild('App')->url()),
+            new Directory('src', $this->root . '/src/App'),
             'Api\\App',
             'Existing'
         );
         $this->assertSame(
-            $this->root->getChild('src')->getChild('App')->getChild('src')->getChild('Existing.php')->url(),
+            $this->root . '/src/App/src/Existing.php',
             $file->getPath()
         );
     }

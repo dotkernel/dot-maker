@@ -11,12 +11,13 @@ use Dot\Maker\FileSystem;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Type\CoreConfigProvider;
 use Dot\Maker\Type\Module;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
 use function fopen;
 use function rewind;
+use function sprintf;
 use function stream_get_contents;
 
 use const PHP_EOL;
@@ -45,7 +46,7 @@ class CoreConfigProviderTest extends TestCase
 
     public function testWillThrowErrorAndNotCreateFileWhenProjectTypeIsApiAndCoreIsNotUsed(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -55,8 +56,8 @@ class CoreConfigProviderTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
 
@@ -70,7 +71,7 @@ class CoreConfigProviderTest extends TestCase
 
     public function testWillThrowErrorAndNotCreateFileWhenProjectTypeIsNotApiAndCoreIsNotUsed(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -80,8 +81,8 @@ class CoreConfigProviderTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
 
@@ -95,7 +96,7 @@ class CoreConfigProviderTest extends TestCase
 
     public function testWillCreateFileWhenProjectTypeIsApi(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -106,8 +107,8 @@ class CoreConfigProviderTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
 
@@ -123,7 +124,7 @@ class CoreConfigProviderTest extends TestCase
         $this->assertTrue($file->exists());
         $this->assertSame(
             ColorEnum::colorize(
-                'Created Core ConfigProvider: vfs://root/src/Core/src/ModuleName/src/ConfigProvider.php',
+                sprintf('Created Core ConfigProvider: %s/src/Core/src/ModuleName/src/ConfigProvider.php', $root),
                 ColorEnum::ForegroundBrightGreen
             ) . PHP_EOL,
             stream_get_contents($this->outputStream)
@@ -133,7 +134,7 @@ class CoreConfigProviderTest extends TestCase
 
     public function testWillCreateFileWhenProjectTypeIsNotApi(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -144,8 +145,8 @@ class CoreConfigProviderTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
 
@@ -161,7 +162,7 @@ class CoreConfigProviderTest extends TestCase
         $this->assertTrue($file->exists());
         $this->assertSame(
             ColorEnum::colorize(
-                'Created Core ConfigProvider: vfs://root/src/Core/src/ModuleName/src/ConfigProvider.php',
+                sprintf('Created Core ConfigProvider: %s/src/Core/src/ModuleName/src/ConfigProvider.php', $root),
                 ColorEnum::ForegroundBrightGreen
             ) . PHP_EOL,
             stream_get_contents($this->outputStream)
