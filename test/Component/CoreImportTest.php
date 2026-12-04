@@ -6,7 +6,7 @@ namespace DotTest\Maker\Component;
 
 use Dot\Maker\Component\Import;
 use Dot\Maker\Context;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 class CoreImportTest extends TestCase
@@ -15,7 +15,7 @@ class CoreImportTest extends TestCase
 
     protected function setUp(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -26,7 +26,7 @@ class CoreImportTest extends TestCase
             }',
         ]);
 
-        $this->context = new Context($root->url());
+        $this->context = new Context($root);
     }
 
     public function testWillGetAbstractFormFqcn(): void

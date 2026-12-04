@@ -9,8 +9,8 @@ use Dot\Maker\Context;
 use Dot\Maker\FileSystem;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Type\Help;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use DotTest\Maker\Helper;
-use org\bovigo\vfs\vfsStream;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
@@ -26,7 +26,7 @@ class HelpTest extends TestCase
 
     protected function setUp(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -36,8 +36,8 @@ class HelpTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = new FileSystem($this->context);
     }
 

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace DotTest\Maker;
 
 use Dot\Maker\Context;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 use function sprintf;
@@ -22,39 +22,39 @@ class ContextTest extends TestCase
 
     public function testWillNotInstantiateWithInvalidComposerJson(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '',
         ]);
-        $this->expectExceptionMessage(sprintf('%s/composer.json: invalid JSON', $fileSystem->url()));
+        $this->expectExceptionMessage(sprintf('%s/composer.json: invalid JSON', $fileSystem));
 
-        new Context($fileSystem->url());
+        new Context($fileSystem);
     }
 
     public function testWillNotInstantiateWithoutComposerJsonAutoload(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{}',
         ]);
-        $this->expectExceptionMessage(sprintf('%s/composer.json: key "autoload" not found', $fileSystem->url()));
+        $this->expectExceptionMessage(sprintf('%s/composer.json: key "autoload" not found', $fileSystem));
 
-        new Context($fileSystem->url());
+        new Context($fileSystem);
     }
 
     public function testWillNotInstantiateWithoutComposerJsonAutoloadPSR4(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{"autoload":[]}',
         ]);
         $this->expectExceptionMessage(
-            sprintf('%s/composer.json: key "autoload"."psr-4" not found', $fileSystem->url())
+            sprintf('%s/composer.json: key "autoload"."psr-4" not found', $fileSystem)
         );
 
-        new Context($fileSystem->url());
+        new Context($fileSystem);
     }
 
     public function testWillDetectCoreArchitectureWhenUsed(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -65,13 +65,13 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertTrue($context->hasCore());
     }
 
     public function testWillDetectCoreArchitectureWhenNotUsed(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -82,13 +82,13 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertFalse($context->hasCore());
     }
 
     public function testWillDetectProjectTypeAdmin(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -99,7 +99,7 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertTrue($context->isAdmin());
         $this->assertFalse($context->isApi());
         $this->assertFalse($context->isFrontend());
@@ -110,7 +110,7 @@ class ContextTest extends TestCase
 
     public function testWillDetectProjectTypeApi(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -121,7 +121,7 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertFalse($context->isAdmin());
         $this->assertTrue($context->isApi());
         $this->assertFalse($context->isFrontend());
@@ -132,7 +132,7 @@ class ContextTest extends TestCase
 
     public function testWillDetectProjectTypeFrontend(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -143,7 +143,7 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertFalse($context->isAdmin());
         $this->assertFalse($context->isApi());
         $this->assertTrue($context->isFrontend());
@@ -154,7 +154,7 @@ class ContextTest extends TestCase
 
     public function testWillDetectProjectTypeLight(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -165,7 +165,7 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertFalse($context->isAdmin());
         $this->assertFalse($context->isApi());
         $this->assertFalse($context->isFrontend());
@@ -176,7 +176,7 @@ class ContextTest extends TestCase
 
     public function testWillDetectProjectTypeQueue(): void
     {
-        $fileSystem = vfsStream::setup('root', 0644, [
+        $fileSystem = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -187,7 +187,7 @@ class ContextTest extends TestCase
             }',
         ]);
 
-        $context = new Context($fileSystem->url());
+        $context = new Context($fileSystem);
         $this->assertFalse($context->isAdmin());
         $this->assertFalse($context->isApi());
         $this->assertFalse($context->isFrontend());

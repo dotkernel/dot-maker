@@ -10,7 +10,8 @@ use Dot\Maker\Context;
 use Dot\Maker\FileSystem;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Type\RoutesDelegator;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
@@ -26,15 +27,13 @@ class RoutesDelegatorTest extends TestCase
     private string $moduleName   = 'ModuleName';
     private string $resourceName = 'BookStore';
 
-    /**
-     * @dataProvider dataProvider
-     */
+    #[DataProvider('dataProvider')]
     public function testCallToCreateWhenProjectTypeIsNotApiWillCreateFile(string $expected): void
     {
         $stream = fopen('php://memory', 'w+');
         Output::setOutputStream($stream);
 
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -45,8 +44,8 @@ class RoutesDelegatorTest extends TestCase
             }',
         ]);
 
-        $config     = new Config($root->url());
-        $context    = new Context($root->url());
+        $config     = new Config($root);
+        $context    = new Context($root);
         $fileSystem = (new FileSystem($context))->setModuleName($this->moduleName);
 
         $fileSystem->getCreateResourceHandler($this->resourceName)->create('...');
@@ -73,15 +72,13 @@ class RoutesDelegatorTest extends TestCase
         fclose($stream);
     }
 
-    /**
-     * @dataProvider dataProviderApi
-     */
+    #[DataProvider('dataProviderApi')]
     public function testCallToCreateWhenProjectTypeIsApiWillCreateFile(string $expected): void
     {
         $stream = fopen('php://memory', 'w+');
         Output::setOutputStream($stream);
 
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -92,8 +89,8 @@ class RoutesDelegatorTest extends TestCase
             }',
         ]);
 
-        $config     = new Config($root->url());
-        $context    = new Context($root->url());
+        $config     = new Config($root);
+        $context    = new Context($root);
         $fileSystem = (new FileSystem($context))->setModuleName($this->moduleName);
 
         $fileSystem->entity($this->resourceName)->create('...');

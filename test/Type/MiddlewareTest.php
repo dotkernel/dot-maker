@@ -13,7 +13,7 @@ use Dot\Maker\IO\Input;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Type\Middleware;
 use Dot\Maker\Type\Module;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
@@ -44,7 +44,7 @@ class MiddlewareTest extends TestCase
 
     protected function setUp(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -54,8 +54,8 @@ class MiddlewareTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
 

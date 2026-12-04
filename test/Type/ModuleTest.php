@@ -12,15 +12,19 @@ use Dot\Maker\IO\Input;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Message;
 use Dot\Maker\Type\Module;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
 use function fopen;
 use function fwrite;
+use function restore_error_handler;
 use function rewind;
+use function set_error_handler;
+use function sprintf;
 use function stream_get_contents;
 
+use const E_WARNING;
 use const PHP_EOL;
 
 class ModuleTest extends TestCase
@@ -59,7 +63,7 @@ class ModuleTest extends TestCase
 
     public function testWillCallAccessors(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -69,8 +73,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $config     = new Config($root->url());
-        $context    = new Context($root->url());
+        $config     = new Config($root);
+        $context    = new Context($root);
         $fileSystem = (new FileSystem($context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, PHP_EOL);
@@ -88,8 +92,8 @@ class ModuleTest extends TestCase
         $this->assertContainsOnlyInstancesOf(Module::class, [$module->getModule()]);
         $this->assertTrue($module->hasModule());
 
-        $module->setConfig(new Config($root->url()));
-        $module->setContext(new Context($root->url()));
+        $module->setConfig(new Config($root));
+        $module->setContext(new Context($root));
         $module->setFileSystem((new FileSystem($context))->setModuleName($this->moduleName));
         $this->assertContainsOnlyInstancesOf(Config::class, [$module->getConfig()]);
         $this->assertContainsOnlyInstancesOf(Context::class, [$module->getContext()]);
@@ -98,7 +102,7 @@ class ModuleTest extends TestCase
 
     public function testCallToInvokeWillEarlyReturnOnEmptyInput(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -108,8 +112,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, PHP_EOL);
@@ -127,7 +131,7 @@ class ModuleTest extends TestCase
 
     public function testCallToInvokeWillFailWhenNameIsInvalid(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -137,8 +141,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, '.' . PHP_EOL);
@@ -157,7 +161,7 @@ class ModuleTest extends TestCase
 
     public function testCallToInvokeWillFailWhenModuleAlreadyExists(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -170,8 +174,8 @@ class ModuleTest extends TestCase
             ],
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, 'App' . PHP_EOL);
@@ -184,7 +188,7 @@ class ModuleTest extends TestCase
         rewind($this->errorStream);
         $this->assertSame(
             ColorEnum::colorize(
-                'Module "App" already exists at vfs://root/src/App',
+                sprintf('Module "App" already exists at %s/src/App', $root),
                 ColorEnum::ForegroundBrightRed
             ) . PHP_EOL,
             stream_get_contents($this->errorStream)
@@ -193,7 +197,7 @@ class ModuleTest extends TestCase
 
     public function testCallToInvokeWillFailWhenUnableToCreateModuleDirectory(): void
     {
-        $root = vfsStream::setup('root', 0000, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -201,10 +205,12 @@ class ModuleTest extends TestCase
                     }
                 }
             }',
+            // A regular file at "src" makes the directory creation fail for every user.
+            'src' => 'not a directory',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, 'App' . PHP_EOL);
@@ -212,12 +218,19 @@ class ModuleTest extends TestCase
 
         $module = new Module($this->fileSystem, $this->context, $this->config);
         $module->setModule($module);
-        $module();
+
+        // mkdir() reports the expected failure as a warning. Keep it out of the test output.
+        set_error_handler(static fn (): bool => true, E_WARNING);
+        try {
+            $module();
+        } finally {
+            restore_error_handler();
+        }
 
         rewind($this->errorStream);
         $this->assertSame(
             ColorEnum::colorize(
-                'Could not create directory "vfs://root/src/App"',
+                sprintf('Could not create directory "%s/src/App"', $root),
                 ColorEnum::ForegroundBrightRed
             ) . PHP_EOL,
             stream_get_contents($this->errorStream)
@@ -226,7 +239,7 @@ class ModuleTest extends TestCase
 
     public function testWillAddMessage(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -236,8 +249,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $module = new Module($this->fileSystem, $this->context, $this->config);
@@ -249,7 +262,7 @@ class ModuleTest extends TestCase
 
     public function testInitExistingWillNotInitWhenInvalidModuleName(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -262,8 +275,8 @@ class ModuleTest extends TestCase
             ],
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, '.' . PHP_EOL);
@@ -282,7 +295,7 @@ class ModuleTest extends TestCase
 
     public function testInitExistingWillNotInitFromInexistentModule(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -295,8 +308,8 @@ class ModuleTest extends TestCase
             ],
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         fwrite($this->inputStream, 'Test' . PHP_EOL);
@@ -315,7 +328,7 @@ class ModuleTest extends TestCase
 
     public function testInitExistingWillInitExistingModule(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -328,8 +341,8 @@ class ModuleTest extends TestCase
             ],
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->assertSame('BookStore', $this->fileSystem->getModuleName());
 
@@ -351,7 +364,7 @@ class ModuleTest extends TestCase
 
     public function testWillIdentifyAsModule(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -361,8 +374,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $module = new Module($this->fileSystem, $this->context, $this->config);
@@ -371,7 +384,7 @@ class ModuleTest extends TestCase
 
     public function testWillNotRenderMessagesWhenNoMessageAvailable(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -381,8 +394,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $module = new Module($this->fileSystem, $this->context, $this->config);
@@ -394,7 +407,7 @@ class ModuleTest extends TestCase
 
     public function testWillCreateFilesWhenProjectTypeIsApiAndUsesCore(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -405,8 +418,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $entity                    = $this->fileSystem->entity($this->resourceName);
@@ -554,14 +567,14 @@ class ModuleTest extends TestCase
         rewind($this->outputStream);
         $this->assertEmpty(stream_get_contents($this->errorStream));
         $this->assertSame(
-            $this->dataProviderWhenProjectTypeIsApiAndUsesCore(),
+            $this->dataProviderWhenProjectTypeIsApiAndUsesCore($root),
             stream_get_contents($this->outputStream)
         );
     }
 
     public function testWillCreateFilesWhenProjectTypeIsApiAndDoesNotUseCore(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -571,8 +584,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $entity                    = $this->fileSystem->entity($this->resourceName);
@@ -720,14 +733,14 @@ class ModuleTest extends TestCase
         rewind($this->outputStream);
         $this->assertEmpty(stream_get_contents($this->errorStream));
         $this->assertSame(
-            $this->dataProviderWhenProjectTypeIsApiAndDoesNotUseCore(),
+            $this->dataProviderWhenProjectTypeIsApiAndDoesNotUseCore($root),
             stream_get_contents($this->outputStream)
         );
     }
 
     public function testWillCreateFilesWhenProjectTypeIsNotApiAndUsesCore(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -738,8 +751,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $entity                    = $this->fileSystem->entity($this->resourceName);
@@ -886,14 +899,14 @@ class ModuleTest extends TestCase
         rewind($this->outputStream);
         $this->assertEmpty(stream_get_contents($this->errorStream));
         $this->assertSame(
-            $this->dataProviderWhenProjectTypeIsNotApiAndUsesCore(),
+            $this->dataProviderWhenProjectTypeIsNotApiAndUsesCore($root),
             stream_get_contents($this->outputStream)
         );
     }
 
     public function testWillCreateFilesWhenProjectTypeIsNootApiAndDoesNotUseCore(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -903,8 +916,8 @@ class ModuleTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
 
         $entity                    = $this->fileSystem->entity($this->resourceName);
@@ -1051,50 +1064,50 @@ class ModuleTest extends TestCase
         rewind($this->outputStream);
         $this->assertEmpty(stream_get_contents($this->errorStream));
         $this->assertSame(
-            $this->dataProviderWhenProjectTypeIsNotApiAndDoesNotUseCore(),
+            $this->dataProviderWhenProjectTypeIsNotApiAndDoesNotUseCore($root),
             stream_get_contents($this->outputStream)
         );
     }
 
-    private function dataProviderWhenProjectTypeIsApiAndUsesCore(): string
+    private function dataProviderWhenProjectTypeIsApiAndUsesCore(string $root): string
     {
         // phpcs:disable Generic.Files.LineLength.TooLong
         return <<<BODY
 
-New module name: \033[92mCreated directory: vfs://root/src/BookStore\033[0m
+New module name: \033[92mCreated directory: {$root}/src/BookStore\033[0m
 
-Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: vfs://root/src/Core/src/BookStore/src/Entity/BookStore.php\033[0m
-\033[92mCreated Repository: vfs://root/src/Core/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
+Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: {$root}/src/Core/src/BookStore/src/Entity/BookStore.php\033[0m
+\033[92mCreated Repository: {$root}/src/Core/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
 
-Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: vfs://root/src/BookStore/src/Service/BookStoreService.php\033[0m
-\033[92mCreated ServiceInterface: vfs://root/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
+Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: {$root}/src/BookStore/src/Service/BookStoreService.php\033[0m
+\033[92mCreated ServiceInterface: {$root}/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
 
-Create command? [Y(es)/n(o)]: \033[92mCreated Command: vfs://root/src/BookStore/src/Command/BookStoreCommand.php\033[0m
+Create command? [Y(es)/n(o)]: \033[92mCreated Command: {$root}/src/BookStore/src/Command/BookStoreCommand.php\033[0m
 
-Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: vfs://root/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
+Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: {$root}/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
 
 Create handler? [Y(es)/n(o)]: 
-Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Collection: vfs://root/src/BookStore/src/Collection/BookStoreCollection.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetBookStoreCollectionHandler.php\033[0m
+Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Collection: {$root}/src/BookStore/src/Collection/BookStoreCollection.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetBookStoreCollectionHandler.php\033[0m
 
-Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetBookStoreResourceHandler.php\033[0m
+Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetBookStoreResourceHandler.php\033[0m
 
-Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostBookStoreResourceHandler.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
+Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostBookStoreResourceHandler.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
 
-Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/DeleteBookStoreResourceHandler.php\033[0m
+Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/DeleteBookStoreResourceHandler.php\033[0m
 
-Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PatchBookStoreResourceHandler.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
+Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PatchBookStoreResourceHandler.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
 
-Allow replacing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PutBookStoreResourceHandler.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/ReplaceBookStoreInputFilter.php\033[0m
+Allow replacing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PutBookStoreResourceHandler.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/ReplaceBookStoreInputFilter.php\033[0m
 
-\033[92mCreated RoutesDelegator: vfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+\033[92mCreated RoutesDelegator: {$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 
-\033[92mCreated OpenAPI: vfs://root/src/BookStore/src/OpenAPI.php\033[0m
-\033[92mCreated ConfigProvider: vfs://root/src/BookStore/src/ConfigProvider.php\033[0m
-\033[92mCreated Core ConfigProvider: vfs://root/src/Core/src/BookStore/src/ConfigProvider.php\033[0m
+\033[92mCreated OpenAPI: {$root}/src/BookStore/src/OpenAPI.php\033[0m
+\033[92mCreated ConfigProvider: {$root}/src/BookStore/src/ConfigProvider.php\033[0m
+\033[92mCreated Core ConfigProvider: {$root}/src/Core/src/BookStore/src/ConfigProvider.php\033[0m
 
 \033[93mNext steps:\033[0m
 \033[93m===========\033[0m
@@ -1107,7 +1120,7 @@ Allow replacing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/sr
 - add to \033[97mconfig/pipeline.php\033[0m:
 \033[93m  \$app->pipe(Api\BookStore\Middleware\BookStoreMiddleware::class);\033[0m
 - add to \033[97mconfig/autoload/authorization.global.php\033[0m
-  the routes registered in \033[97mvfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+  the routes registered in \033[97m{$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 - add to \033[97mcomposer.json\033[0m under \033[97mautoload\033[0m.\033[97mpsr-4\033[0m:
 \033[93m  "Api\\\\BookStore\\\\": "src/BookStore/src/"\033[0m
 - add to \033[97mcomposer.json\033[0m under \033[97mautoload\033[0m.\033[97mpsr-4\033[0m:
@@ -1122,44 +1135,44 @@ BODY;
         // phpcs:enable Generic.Files.LineLength.TooLong
     }
 
-    private function dataProviderWhenProjectTypeIsApiAndDoesNotUseCore(): string
+    private function dataProviderWhenProjectTypeIsApiAndDoesNotUseCore(string $root): string
     {
         // phpcs:disable Generic.Files.LineLength.TooLong
         return <<<BODY
 
-New module name: \033[92mCreated directory: vfs://root/src/BookStore\033[0m
+New module name: \033[92mCreated directory: {$root}/src/BookStore\033[0m
 
-Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: vfs://root/src/BookStore/src/Entity/BookStore.php\033[0m
-\033[92mCreated Repository: vfs://root/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
+Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: {$root}/src/BookStore/src/Entity/BookStore.php\033[0m
+\033[92mCreated Repository: {$root}/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
 
-Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: vfs://root/src/BookStore/src/Service/BookStoreService.php\033[0m
-\033[92mCreated ServiceInterface: vfs://root/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
+Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: {$root}/src/BookStore/src/Service/BookStoreService.php\033[0m
+\033[92mCreated ServiceInterface: {$root}/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
 
-Create command? [Y(es)/n(o)]: \033[92mCreated Command: vfs://root/src/BookStore/src/Command/BookStoreCommand.php\033[0m
+Create command? [Y(es)/n(o)]: \033[92mCreated Command: {$root}/src/BookStore/src/Command/BookStoreCommand.php\033[0m
 
-Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: vfs://root/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
+Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: {$root}/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
 
 Create handler? [Y(es)/n(o)]: 
-Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Collection: vfs://root/src/BookStore/src/Collection/BookStoreCollection.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetBookStoreCollectionHandler.php\033[0m
+Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Collection: {$root}/src/BookStore/src/Collection/BookStoreCollection.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetBookStoreCollectionHandler.php\033[0m
 
-Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetBookStoreResourceHandler.php\033[0m
+Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetBookStoreResourceHandler.php\033[0m
 
-Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostBookStoreResourceHandler.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
+Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostBookStoreResourceHandler.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
 
-Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/DeleteBookStoreResourceHandler.php\033[0m
+Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/DeleteBookStoreResourceHandler.php\033[0m
 
-Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PatchBookStoreResourceHandler.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
+Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PatchBookStoreResourceHandler.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
 
-Allow replacing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PutBookStoreResourceHandler.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/ReplaceBookStoreInputFilter.php\033[0m
+Allow replacing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PutBookStoreResourceHandler.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/ReplaceBookStoreInputFilter.php\033[0m
 
-\033[92mCreated RoutesDelegator: vfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+\033[92mCreated RoutesDelegator: {$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 
-\033[92mCreated OpenAPI: vfs://root/src/BookStore/src/OpenAPI.php\033[0m
-\033[92mCreated ConfigProvider: vfs://root/src/BookStore/src/ConfigProvider.php\033[0m
+\033[92mCreated OpenAPI: {$root}/src/BookStore/src/OpenAPI.php\033[0m
+\033[92mCreated ConfigProvider: {$root}/src/BookStore/src/ConfigProvider.php\033[0m
 
 \033[93mNext steps:\033[0m
 \033[93m===========\033[0m
@@ -1170,7 +1183,7 @@ Allow replacing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/sr
 - add to \033[97mconfig/pipeline.php\033[0m:
 \033[93m  \$app->pipe(Api\BookStore\Middleware\BookStoreMiddleware::class);\033[0m
 - add to \033[97mconfig/autoload/authorization.global.php\033[0m
-  the routes registered in \033[97mvfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+  the routes registered in \033[97m{$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 - add to \033[97mcomposer.json\033[0m under \033[97mautoload\033[0m.\033[97mpsr-4\033[0m:
 \033[93m  "Api\\\\BookStore\\\\": "src/BookStore/src/"\033[0m
 - dump Composer autoloader by executing this command:
@@ -1183,53 +1196,53 @@ BODY;
         // phpcs:enable Generic.Files.LineLength.TooLong
     }
 
-    private function dataProviderWhenProjectTypeIsNotApiAndUsesCore(): string
+    private function dataProviderWhenProjectTypeIsNotApiAndUsesCore(string $root): string
     {
         // phpcs:disable Generic.Files.LineLength.TooLong
         return <<<BODY
 
-New module name: \033[92mCreated directory: vfs://root/src/BookStore\033[0m
+New module name: \033[92mCreated directory: {$root}/src/BookStore\033[0m
 
-Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: vfs://root/src/Core/src/BookStore/src/Entity/BookStore.php\033[0m
-\033[92mCreated Repository: vfs://root/src/Core/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
+Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: {$root}/src/Core/src/BookStore/src/Entity/BookStore.php\033[0m
+\033[92mCreated Repository: {$root}/src/Core/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
 
-Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: vfs://root/src/BookStore/src/Service/BookStoreService.php\033[0m
-\033[92mCreated ServiceInterface: vfs://root/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
+Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: {$root}/src/BookStore/src/Service/BookStoreService.php\033[0m
+\033[92mCreated ServiceInterface: {$root}/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
 
-Create command? [Y(es)/n(o)]: \033[92mCreated Command: vfs://root/src/BookStore/src/Command/BookStoreCommand.php\033[0m
+Create command? [Y(es)/n(o)]: \033[92mCreated Command: {$root}/src/BookStore/src/Command/BookStoreCommand.php\033[0m
 
-Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: vfs://root/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
+Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: {$root}/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
 
 Create handler? [Y(es)/n(o)]: 
-Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetListBookStoreHandler.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/list-book-store.html.twig\033[0m
+Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetListBookStoreHandler.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/list-book-store.html.twig\033[0m
 
-Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetViewBookStoreHandler.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/view-book-store.html.twig\033[0m
+Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetViewBookStoreHandler.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/view-book-store.html.twig\033[0m
 
-Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetCreateBookStoreFormHandler.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostCreateBookStoreHandler.php\033[0m
-\033[92mCreated Form: vfs://root/src/BookStore/src/Form/CreateBookStoreForm.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/create-book-store-form.html.twig\033[0m
+Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetCreateBookStoreFormHandler.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostCreateBookStoreHandler.php\033[0m
+\033[92mCreated Form: {$root}/src/BookStore/src/Form/CreateBookStoreForm.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/create-book-store-form.html.twig\033[0m
 
-Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetDeleteBookStoreFormHandler.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostDeleteBookStoreHandler.php\033[0m
-\033[92mCreated Form: vfs://root/src/BookStore/src/Form/DeleteBookStoreForm.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/DeleteBookStoreInputFilter.php\033[0m
-\033[92mCreated Input: vfs://root/src/BookStore/src/InputFilter/Input/ConfirmDeleteBookStoreInput.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/delete-book-store-form.html.twig\033[0m
+Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetDeleteBookStoreFormHandler.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostDeleteBookStoreHandler.php\033[0m
+\033[92mCreated Form: {$root}/src/BookStore/src/Form/DeleteBookStoreForm.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/DeleteBookStoreInputFilter.php\033[0m
+\033[92mCreated Input: {$root}/src/BookStore/src/InputFilter/Input/ConfirmDeleteBookStoreInput.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/delete-book-store-form.html.twig\033[0m
 
-Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetEditBookStoreFormHandler.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostEditBookStoreHandler.php\033[0m
-\033[92mCreated Form: vfs://root/src/BookStore/src/Form/EditBookStoreForm.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/edit-book-store-form.html.twig\033[0m
+Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetEditBookStoreFormHandler.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostEditBookStoreHandler.php\033[0m
+\033[92mCreated Form: {$root}/src/BookStore/src/Form/EditBookStoreForm.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/edit-book-store-form.html.twig\033[0m
 
-\033[92mCreated RoutesDelegator: vfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+\033[92mCreated RoutesDelegator: {$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 
-\033[92mCreated ConfigProvider: vfs://root/src/BookStore/src/ConfigProvider.php\033[0m
-\033[92mCreated Core ConfigProvider: vfs://root/src/Core/src/BookStore/src/ConfigProvider.php\033[0m
+\033[92mCreated ConfigProvider: {$root}/src/BookStore/src/ConfigProvider.php\033[0m
+\033[92mCreated Core ConfigProvider: {$root}/src/Core/src/BookStore/src/ConfigProvider.php\033[0m
 
 \033[93mNext steps:\033[0m
 \033[93m===========\033[0m
@@ -1242,7 +1255,7 @@ Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/
 - add to \033[97mconfig/pipeline.php\033[0m:
 \033[93m  \$app->pipe(Admin\BookStore\Middleware\BookStoreMiddleware::class);\033[0m
 - add to \033[97mconfig/autoload/authorization-guards.global.php\033[0m
-  the routes registered in \033[97mvfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+  the routes registered in \033[97m{$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 - add to \033[97mcomposer.json\033[0m under \033[97mautoload\033[0m.\033[97mpsr-4\033[0m:
 \033[93m  "Admin\\\\BookStore\\\\": "src/BookStore/src/"\033[0m
 - add to \033[97mcomposer.json\033[0m under \033[97mautoload\033[0m.\033[97mpsr-4\033[0m:
@@ -1257,52 +1270,52 @@ BODY;
         // phpcs:enable Generic.Files.LineLength.TooLong
     }
 
-    private function dataProviderWhenProjectTypeIsNotApiAndDoesNotUseCore(): string
+    private function dataProviderWhenProjectTypeIsNotApiAndDoesNotUseCore(string $root): string
     {
         // phpcs:disable Generic.Files.LineLength.TooLong
         return <<<BODY
 
-New module name: \033[92mCreated directory: vfs://root/src/BookStore\033[0m
+New module name: \033[92mCreated directory: {$root}/src/BookStore\033[0m
 
-Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: vfs://root/src/BookStore/src/Entity/BookStore.php\033[0m
-\033[92mCreated Repository: vfs://root/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
+Create entity and repository? [Y(es)/n(o)]: \033[92mCreated Entity: {$root}/src/BookStore/src/Entity/BookStore.php\033[0m
+\033[92mCreated Repository: {$root}/src/BookStore/src/Repository/BookStoreRepository.php\033[0m
 
-Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: vfs://root/src/BookStore/src/Service/BookStoreService.php\033[0m
-\033[92mCreated ServiceInterface: vfs://root/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
+Create service and service interface? [Y(es)/n(o)]: \033[92mCreated Service: {$root}/src/BookStore/src/Service/BookStoreService.php\033[0m
+\033[92mCreated ServiceInterface: {$root}/src/BookStore/src/Service/BookStoreServiceInterface.php\033[0m
 
-Create command? [Y(es)/n(o)]: \033[92mCreated Command: vfs://root/src/BookStore/src/Command/BookStoreCommand.php\033[0m
+Create command? [Y(es)/n(o)]: \033[92mCreated Command: {$root}/src/BookStore/src/Command/BookStoreCommand.php\033[0m
 
-Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: vfs://root/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
+Create middleware? [Y(es)/n(o)]: \033[92mCreated Middleware: {$root}/src/BookStore/src/Middleware/BookStoreMiddleware.php\033[0m
 
 Create handler? [Y(es)/n(o)]: 
-Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetListBookStoreHandler.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/list-book-store.html.twig\033[0m
+Allow listing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetListBookStoreHandler.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/list-book-store.html.twig\033[0m
 
-Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetViewBookStoreHandler.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/view-book-store.html.twig\033[0m
+Allow viewing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetViewBookStoreHandler.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/view-book-store.html.twig\033[0m
 
-Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetCreateBookStoreFormHandler.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostCreateBookStoreHandler.php\033[0m
-\033[92mCreated Form: vfs://root/src/BookStore/src/Form/CreateBookStoreForm.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/create-book-store-form.html.twig\033[0m
+Allow creating BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetCreateBookStoreFormHandler.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostCreateBookStoreHandler.php\033[0m
+\033[92mCreated Form: {$root}/src/BookStore/src/Form/CreateBookStoreForm.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/CreateBookStoreInputFilter.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/create-book-store-form.html.twig\033[0m
 
-Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetDeleteBookStoreFormHandler.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostDeleteBookStoreHandler.php\033[0m
-\033[92mCreated Form: vfs://root/src/BookStore/src/Form/DeleteBookStoreForm.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/DeleteBookStoreInputFilter.php\033[0m
-\033[92mCreated Input: vfs://root/src/BookStore/src/InputFilter/Input/ConfirmDeleteBookStoreInput.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/delete-book-store-form.html.twig\033[0m
+Allow deleting BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetDeleteBookStoreFormHandler.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostDeleteBookStoreHandler.php\033[0m
+\033[92mCreated Form: {$root}/src/BookStore/src/Form/DeleteBookStoreForm.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/DeleteBookStoreInputFilter.php\033[0m
+\033[92mCreated Input: {$root}/src/BookStore/src/InputFilter/Input/ConfirmDeleteBookStoreInput.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/delete-book-store-form.html.twig\033[0m
 
-Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/GetEditBookStoreFormHandler.php\033[0m
-\033[92mCreated Handler: vfs://root/src/BookStore/src/Handler/BookStore/PostEditBookStoreHandler.php\033[0m
-\033[92mCreated Form: vfs://root/src/BookStore/src/Form/EditBookStoreForm.php\033[0m
-\033[92mCreated InputFilter: vfs://root/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
-\033[92mCreated template file: vfs://root/src/BookStore/templates/book-store/edit-book-store-form.html.twig\033[0m
+Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/GetEditBookStoreFormHandler.php\033[0m
+\033[92mCreated Handler: {$root}/src/BookStore/src/Handler/BookStore/PostEditBookStoreHandler.php\033[0m
+\033[92mCreated Form: {$root}/src/BookStore/src/Form/EditBookStoreForm.php\033[0m
+\033[92mCreated InputFilter: {$root}/src/BookStore/src/InputFilter/EditBookStoreInputFilter.php\033[0m
+\033[92mCreated template file: {$root}/src/BookStore/templates/book-store/edit-book-store-form.html.twig\033[0m
 
-\033[92mCreated RoutesDelegator: vfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+\033[92mCreated RoutesDelegator: {$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 
-\033[92mCreated ConfigProvider: vfs://root/src/BookStore/src/ConfigProvider.php\033[0m
+\033[92mCreated ConfigProvider: {$root}/src/BookStore/src/ConfigProvider.php\033[0m
 
 \033[93mNext steps:\033[0m
 \033[93m===========\033[0m
@@ -1313,7 +1326,7 @@ Allow editing BookStores? [Y(es)/n(o)]: \033[92mCreated Handler: vfs://root/src/
 - add to \033[97mconfig/pipeline.php\033[0m:
 \033[93m  \$app->pipe(Admin\BookStore\Middleware\BookStoreMiddleware::class);\033[0m
 - add to \033[97mconfig/autoload/authorization-guards.global.php\033[0m
-  the routes registered in \033[97mvfs://root/src/BookStore/src/RoutesDelegator.php\033[0m
+  the routes registered in \033[97m{$root}/src/BookStore/src/RoutesDelegator.php\033[0m
 - add to \033[97mcomposer.json\033[0m under \033[97mautoload\033[0m.\033[97mpsr-4\033[0m:
 \033[93m  "Admin\\\\BookStore\\\\": "src/BookStore/src/"\033[0m
 - dump Composer autoloader by executing this command:
