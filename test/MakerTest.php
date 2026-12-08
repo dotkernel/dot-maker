@@ -8,7 +8,8 @@ use Dot\Maker\ColorEnum;
 use Dot\Maker\IO\Input;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Maker;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
+use PHPUnit\Framework\Attributes\AllowMockObjectsWithoutExpectations;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
@@ -19,6 +20,7 @@ use function stream_get_contents;
 
 use const PHP_EOL;
 
+#[AllowMockObjectsWithoutExpectations]
 class MakerTest extends TestCase
 {
     /** @var resource $outputStream */
@@ -72,7 +74,7 @@ class MakerTest extends TestCase
 
     public function testCallingInvokeWillOutputErrorWhenInvalidComponent(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -85,7 +87,7 @@ class MakerTest extends TestCase
 
         $maker = $this->getMockBuilder(Maker::class)
             ->onlyMethods(['isCli'])
-            ->setConstructorArgs([$root->url()])
+            ->setConstructorArgs([$root])
             ->getMock();
         $maker->method('isCli')->willReturn(true);
         $maker(['', 'invalid-component']);
@@ -101,7 +103,7 @@ class MakerTest extends TestCase
 
     public function testCallingInvokeWithoutArgsWillOutputHelpText(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -114,7 +116,7 @@ class MakerTest extends TestCase
 
         $maker = $this->getMockBuilder(Maker::class)
             ->onlyMethods(['isCli'])
-            ->setConstructorArgs([$root->url()])
+            ->setConstructorArgs([$root])
             ->getMock();
         $maker->method('isCli')->willReturn(true);
         $maker(['', '']);
@@ -130,7 +132,7 @@ class MakerTest extends TestCase
 
     public function testCallingInvokeWithArgsModuleWillOutputDebugInfo(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -145,7 +147,7 @@ class MakerTest extends TestCase
 
         $maker = $this->getMockBuilder(Maker::class)
             ->onlyMethods(['isCli'])
-            ->setConstructorArgs([$root->url()])
+            ->setConstructorArgs([$root])
             ->getMock();
         $maker->method('isCli')->willReturn(true);
         $maker(['', 'module']);
@@ -165,7 +167,7 @@ BODY,
 
     public function testCallingInvokeWithValidComponentIdentifierWillSucceed(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -185,7 +187,7 @@ BODY,
 
         $maker = $this->getMockBuilder(Maker::class)
             ->onlyMethods(['isCli'])
-            ->setConstructorArgs([$root->url()])
+            ->setConstructorArgs([$root])
             ->getMock();
         $maker->method('isCli')->willReturn(true);
         $maker(['', 'command']);

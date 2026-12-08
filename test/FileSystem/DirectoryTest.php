@@ -6,63 +6,62 @@ namespace DotTest\Maker\FileSystem;
 
 use Dot\Maker\Component;
 use Dot\Maker\FileSystem\Directory;
-use org\bovigo\vfs\vfsStream;
-use org\bovigo\vfs\vfsStreamDirectory;
+use DotTest\Maker\Fixture\TemporaryDirectory;
 use PHPUnit\Framework\TestCase;
 
 class DirectoryTest extends TestCase
 {
-    private vfsStreamDirectory $root;
+    private string $root;
 
     protected function setUp(): void
     {
-        $this->root = vfsStream::setup('root', 0644, [
+        $this->root = TemporaryDirectory::create([
             'Existing' => [],
         ]);
     }
 
     public function testWillInstantiate(): void
     {
-        $directory = new Directory('any', $this->root->url());
+        $directory = new Directory('any', $this->root);
 
         $this->assertContainsOnlyInstancesOf(Directory::class, [$directory]);
     }
 
     public function testWillCreate(): void
     {
-        $this->assertFalse($this->root->hasChild('New'));
-        $directory = new Directory('New', $this->root->url());
+        $this->assertDirectoryDoesNotExist($this->root . '/New');
+        $directory = new Directory('New', $this->root);
         $directory->create();
-        $this->assertTrue($this->root->hasChild('New'));
+        $this->assertDirectoryExists($this->root . '/New');
     }
 
     public function testWillDetectExistingDirectory(): void
     {
-        $directory = new Directory('Existing', $this->root->url());
+        $directory = new Directory('Existing', $this->root);
         $this->assertTrue($directory->exists());
     }
 
     public function testWillGetComponent(): void
     {
-        $directory = new Directory('Existing', $this->root->url());
+        $directory = new Directory('Existing', $this->root);
         $this->assertContainsOnlyInstancesOf(Component::class, [$directory->getComponent()]);
     }
 
     public function testWillGetName(): void
     {
-        $directory = new Directory('Existing', $this->root->url());
+        $directory = new Directory('Existing', $this->root);
         $this->assertSame('Existing', $directory->getName());
     }
 
     public function testWillGetPath(): void
     {
-        $directory = new Directory('Existing', $this->root->url());
-        $this->assertSame($this->root->getChild('Existing')->url(), $directory->getPath());
+        $directory = new Directory('Existing', $this->root);
+        $this->assertSame($this->root . '/Existing', $directory->getPath());
     }
 
     public function testWillGetParentDirectory(): void
     {
-        $directory = new Directory('Existing', $this->root->url());
-        $this->assertSame($this->root->url(), $directory->getParentDirectory());
+        $directory = new Directory('Existing', $this->root);
+        $this->assertSame($this->root, $directory->getParentDirectory());
     }
 }

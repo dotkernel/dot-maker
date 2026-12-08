@@ -11,7 +11,8 @@ use Dot\Maker\IO\Input;
 use Dot\Maker\IO\Output;
 use Dot\Maker\Type\Module;
 use Dot\Maker\Type\Repository;
-use org\bovigo\vfs\vfsStream;
+use DotTest\Maker\Fixture\TemporaryDirectory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 use function fclose;
@@ -41,7 +42,7 @@ class RepositoryTest extends TestCase
 
     protected function setUp(): void
     {
-        $root = vfsStream::setup('root', 0644, [
+        $root = TemporaryDirectory::create([
             'composer.json' => '{
                 "autoload": {
                     "psr-4": {
@@ -52,8 +53,8 @@ class RepositoryTest extends TestCase
             }',
         ]);
 
-        $this->config     = new Config($root->url());
-        $this->context    = new Context($root->url());
+        $this->config     = new Config($root);
+        $this->context    = new Context($root);
         $this->fileSystem = (new FileSystem($this->context))->setModuleName($this->moduleName);
         $this->module     = new Module($this->fileSystem, $this->context, $this->config);
 
@@ -145,9 +146,7 @@ class RepositoryTest extends TestCase
         $this->assertFileDoesNotExist($file->getPath());
     }
 
-    /**
-     * @dataProvider dataProvider
-     */
+    #[DataProvider('dataProvider')]
     public function testCallToInvokeWillSucceedWhenNameIsValid(string $expected): void
     {
         $file = $this->fileSystem->repository($this->resourceName);
@@ -166,9 +165,7 @@ class RepositoryTest extends TestCase
         $this->assertSame($expected, $file->read());
     }
 
-    /**
-     * @dataProvider dataProvider
-     */
+    #[DataProvider('dataProvider')]
     public function testCallToCreateWillSucceedWhenNameIsValid(string $expected): void
     {
         $file = $this->fileSystem->repository($this->resourceName);
